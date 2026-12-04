@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Funding Stress Monitor</title><meta name="description" content="A daily check on how easy it is to borrow dollars overnight, and what it may mean for the next year.">
+<style>
+:root{color-scheme:light;--bg:#f6f6f4;--card:#fff;--ink:#191919;--mute:#666;--line:#e3e3df;--s1:#257de0;--s2:#f47230;--band:rgba(37,125,224,.07)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111;--card:#191919;--ink:#efefef;--mute:#9c9c9c;--line:#333;--s1:#338ced;--s2:#e76624;--band:rgba(51,140,237,.12)}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:980px;margin:auto;padding:32px 16px 60px}h1{font-size:32px;line-height:1.15;margin:0 0 6px}h2{font-size:21px;margin:0 0 6px}h3{font-size:15px;margin:18px 0 2px}p{margin:6px 0 12px;max-width:72ch}
+.m{color:var(--mute);font-size:14px}section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;margin:18px 0}
+.hero{display:grid;grid-template-columns:190px 1fr;gap:24px;align-items:center}.big{font-size:76px;font-weight:650;line-height:1}.tag{font-weight:600;font-size:18px}
+.bar{height:8px;border-radius:4px;background:var(--line);margin-top:8px}.bar i{display:block;height:8px;border-radius:4px;background:var(--s1)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}.t{border:1px solid var(--line);border-radius:9px;padding:12px}.t b{display:block;font-size:23px}.t span{font-size:13px;color:var(--mute)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}th:first-child,td:first-child{text-align:left}th{color:var(--mute);font-weight:600}
+.chart{position:relative}svg{display:block;width:100%;height:auto;touch-action:pan-y}svg text{fill:var(--mute);font-size:12px}.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:13px;display:none;white-space:nowrap}
+.btns button{font:inherit;font-size:13px;border:1px solid var(--line);background:none;color:var(--ink);border-radius:6px;padding:4px 11px;margin-right:6px;cursor:pointer}.btns button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.cases{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}.case{border:1px solid var(--line);border-radius:9px;padding:14px}.case ul{list-style:none;padding:0;margin:8px 0;font-size:14px}.case li{margin:5px 0}
+details{margin-top:10px}summary{cursor:pointer;font-size:14px;color:var(--mute)}a{color:var(--s1)}.warn{border:2px solid var(--s2);border-radius:9px;padding:10px 14px;margin:12px 0}
+@media(max-width:600px){.hero{grid-template-columns:1fr}section{padding:16px}h1{font-size:27px}}
+</style></head><body><main id="app"><h1>Funding Stress Monitor</h1><p>Loading data…</p></main>
+<script>
+const $=(s,e=document)=>e.querySelector(s),sg=(v,d=0)=>v==null?'–':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d),fx=(v,d=2)=>v==null?'–':v.toFixed(d).replace('-','−');
+const WORD={tight:'Tight',normal:'Normal',easy:'Easy'};
+const NAMES={spread:['SOFR minus the fed funds rate',v=>sg(v,0)+' bp'],above_top:["SOFR minus the Fed's top rate",v=>sg(v,0)+' bp'],dispersion:['Gap between cheap and expensive trades',v=>fx(v,0)+' bp'],volatility:['Day-to-day swings, last 20 days',v=>fx(v,1)+' bp']};
+const OUT={spread_next:['Average SOFR − fed funds gap','bp'],spx_vol:['Stock market swings (volatility, yearly rate)','%'],y10_chg:['Change in 10-year yield (zero-coupon)','bp'],tp10_chg:['Change in 10-year term premium','bp'],spx_ret:['S&P 500 return','%']};
+let DATA,years=3;
+function chart(id,d,v,o){
+ const el=$('#'+id),W=Math.max(280,el.clientWidth||920),H=W<500?190:230,L=46,R=54,T=14,B=26;let a=0;
+ if(years){const c=new Date(d[d.length-1]);c.setFullYear(c.getFullYear()-years);a=d.findIndex(x=>x>=c.toISOString().slice(0,10))}
+ const D=d.slice(a),V=v.slice(a),n=D.length;let lo=o.min??Math.min(...V,...(o.refs||[])),hi=o.max??Math.max(...V,...(o.refs||[]));const pad=o.min==null?(hi-lo)*.08:0;lo-=pad;hi+=pad;
+ const x=i=>L+i*(W-L-R)/(n-1),y=q=>T+(hi-q)*(H-T-B)/(hi-lo);let g='';
+ const raw=(hi-lo)/4,p=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(k=>k*p).find(k=>k>=raw);
+ const ticks=o.ticks||Array.from({length:12},(_,k)=>Math.ceil(lo/st)*st+k*st).filter(q=>q<=hi);
+ if(o.band)g+=`<rect x="${L}" width="${W-L-R}" y="${y(100)}" height="${y(67)-y(100)}" fill="var(--band)"/>`;
+ ticks.forEach(q=>g+=`<line x1="${L}" x2="${W-R}" y1="${y(q)}" y2="${y(q)}" stroke="var(--line)"${q===0&&o.zero?' stroke-width="2"':''}/><text x="${L-7}" y="${y(q)+4}" text-anchor="end">${+q.toFixed(2)}</text>`);
+ let lastX=-99;D.forEach((s,i)=>{if(i&&s.slice(0,4)!==D[i-1].slice(0,4)&&x(i)-lastX>45){g+=`<text x="${x(i)}" y="${H-6}" text-anchor="middle">${s.slice(0,4)}</text>`;lastX=x(i)}});
+ g+=`<path d="${V.map((q,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(q).toFixed(1)).join('')}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round"/><circle cx="${x(n-1)}" cy="${y(V[n-1])}" r="4" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/><text x="${W-R+8}" y="${y(V[n-1])+4}" style="fill:var(--ink);font-weight:600">${o.f(V[n-1])}</text><line class="cr" y1="${T}" y2="${H-B}" stroke="var(--mute)" visibility="hidden"/>`;
+ el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" tabindex="0" aria-label="${o.label}. Latest ${o.f(V[n-1])} on ${D[n-1]}">${g}</svg><div class="tip"></div>`;
+ const svg=$('svg',el),tip=$('.tip',el),cr=$('.cr',el);let k=n-1;
+ const show=i=>{k=Math.max(0,Math.min(n-1,i));cr.setAttribute('x1',x(k));cr.setAttribute('x2',x(k));cr.setAttribute('visibility','visible');tip.textContent=D[k]+': '+o.f(V[k]);tip.style.display='block';const px=x(k)/W*el.clientWidth;tip.style.left=Math.max(0,Math.min(el.clientWidth-tip.offsetWidth,px+8))+'px';tip.style.top='0'};
+ const hide=()=>{tip.style.display='none';cr.setAttribute('visibility','hidden')};
+ svg.onpointermove=e=>{const r=svg.getBoundingClientRect();show(Math.round(((e.clientX-r.left)/r.width*W-L)/(W-L-R)*(n-1)))};svg.onpointerleave=svg.onblur=hide;
+ svg.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(k+(e.key==='ArrowLeft'?-1:1))}};
+}
+function table(h,rows){return `<div class="scroll"><table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
+let rw=innerWidth;addEventListener('resize',()=>{if(DATA&&innerWidth!==rw){rw=innerWidth;draw()}});
+function draw(){const f=DATA.funding,c=DATA.curve;
+ chart('c1',f.d,f.score,{min:0,max:100,ticks:[0,33,67,100],band:1,f:v=>v.toFixed(0),label:'Stress score, 0 to 100'});
+ chart('c2',f.d,f.above,{refs:[0],zero:1,f:v=>sg(v,0)+' bp',label:"SOFR minus the top of the Fed's range"});
+ chart('c3',c.d,c.tp,{refs:[0],zero:1,f:v=>fx(v)+'%',label:'10-year term premium, percent'});
+ chart('c4',c.d,c.par,{f:v=>fx(v)+'%',label:'10-year par yield, percent'});
+ document.querySelectorAll('.btns button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.y===years))}
+function render(j){DATA=j;const n=j.now,b=j.bond,t=j.tests,sp=t.rows.find(r=>r.key==='spread_next'),others=t.rows.filter(r=>r.key!=='spread_next'&&(r.lo>0||r.hi<0));
+ const drop=-b.scenarios.find(s=>s.bp===100).exact,bad=Object.entries(j.status).filter(([k,s])=>!s.ok),delta=n.score-n.score_month_ago,old=(Date.now()-new Date(j.updated.slice(0,10)))/864e5>5;
+ const win=sp.oos_r2>0,diffTrue=sp.lo>0;
+ const lead={tight:'Overnight borrowing is tight compared with the last two years.',normal:'Overnight borrowing looks normal compared with the last two years.',easy:'Overnight borrowing is easy compared with the last two years.'}[n.regime];
+ const cs=(k,title,txt)=>{const q=j.checks[k],c=q.filter(x=>x[1]).length;return `<div class="case"><h3 style="margin-top:0">${title}</h3><p class="m">${txt}</p><ul>${q.map(x=>`<li>${x[1]?'✓ Yes':'✗ No'} — ${x[0]}</li>`).join('')}</ul><b>${c} of 3 signs present</b></div>`};
+ const lead12=[['tight','tighter money'],['easy','easier money'],['higher','higher rates']].map(([k,w])=>[j.checks[k].filter(x=>x[1]).length,w]).sort((a,b)=>b[0]-a[0]);
+ const mx=lead12[0][0],top=lead12.filter(x=>x[0]===mx).map(x=>x[1]);
+ $('#app').innerHTML=`<h1>Funding Stress Monitor</h1><p class="m">How hard is it to borrow dollars overnight, and what could that mean for the next year? Updated ${j.updated}.</p>
+ ${old?`<div class="warn"><b>Old page.</b> The last update was more than five days ago.</div>`:''}${bad.length?`<div class="warn"><b>Some data is old.</b> ${bad.map(([k,s])=>`${k.toUpperCase()}: last good data ${s.as_of}`).join('; ')}.</div>`:''}
+ <section><div class="hero"><div><div class="m">Stress score, 0–100</div><div class="big">${fx(n.score,0)}</div><div class="tag">${WORD[n.regime]}</div><div class="bar"><i style="width:${n.score}%"></i></div></div>
+ <div><h2>${lead}</h2><p>On ${n.date}, SOFR was ${fx(n.sofr)}%. That is ${n.above_top===0?"equal to":Math.abs(n.above_top).toFixed(0)+' bp '+(n.above_top>0?'above':'below')} the top of the Fed's range (${fx(n.top)}%). It closed above the top on ${n.days_above} of the last 10 trading days. The score ${Math.abs(delta)<1?'is about the same as':(delta>0?'rose ':'fell ')+Math.abs(delta).toFixed(0)+' points from'} about a month ago.</p>
+ <p><b>Next year:</b> the most signs point to ${top.join(' and ')} (${mx} of 3). ${win?'The score has also helped predict the next month of funding.':'The score tells us about today. It has not been a good forecast of the next month.'}</p></div></div></section>
+ <section><h2>Why the score is ${fx(n.score,0)}</h2><p>SOFR is the main overnight cost of borrowing cash against Treasuries. The score averages four measures, each ranked against about two years of past data. A rank of 90 means today is higher than 90% of those days. Each measure is a five-day average before ranking.</p>
+ ${table(['Measure','Latest day','Rank, 0–100'],Object.entries(NAMES).map(([k,[l,f]])=>[l,f(n[k]),fx(n.pct[k],0)]))}<p class="m">bp = basis point, or 0.01 percentage point. A score of 67+ is tight; 33 or less is easy.</p></section>
+ <section><h2>How it has changed</h2><div class="btns">${[[1,'1 year'],[3,'3 years'],[0,'All']].map(([y,l])=>`<button data-y="${y}">${l}</button>`).join('')}</div>
+ <h3>Stress score (shaded area = tight)</h3><div class="chart" id="c1"></div><h3>SOFR minus the Fed's top rate, in bp (above 0 = above the Fed's range)</h3><div class="chart" id="c2"></div><h3>10-year term premium, %</h3><div class="chart" id="c3"></div><h3>10-year par yield, %</h3><div class="chart" id="c4"></div>
+ <details><summary>Show the last 20 days as a table</summary>${table(['Date','Score','SOFR − top, bp','SOFR − fed funds, bp'],j.funding.d.slice(-20).map((d,i)=>{const k=j.funding.d.length-20+i;return[d,fx(j.funding.score[k],0),sg(j.funding.above[k],0),sg(j.funding.spread[k],0)]}).reverse())}</details></section>
+ <section><h2>Does the score predict anything?</h2><p><b>${win?'For funding, it has beaten a simple guess so far.':diffTrue?'Tight days were followed by tighter funding, but a simple guess forecast it better.':'There is no clear evidence that it does.'}</b> ${others.length?`The gap between tight and easy days was also clear for: ${others.map(r=>OUT[r.key][0].toLowerCase()).join(', ')}.`:'For stocks, yields and the term premium, the gap between tight and easy days is small enough to be luck.'}</p>
+ <p>This table shows what happened over the next 20 trading days. The clock starts one day late because SOFR is published the next day.</p>
+ ${table(['Next 20 days','After easy','After normal','After tight','Tight − easy','Likely range of that gap','Beats simple guess?'],t.rows.map(r=>[`${OUT[r.key][0]}, ${OUT[r.key][1]}`,fx(r.means.easy),fx(r.means.normal),fx(r.means.tight),sg(r.diff,1),`${sg(r.lo,1)} to ${sg(r.hi,1)}`,r.oos_r2>0?`Yes (R² ${fx(r.oos_r2)})`:`No (R² ${fx(r.oos_r2)})`]))}
+ <p class="m">Data: ${t.start} to ${t.end}. Only ${t.episodes} separate tight periods, so be careful. The range is a 95% block bootstrap. "Beats simple guess" uses only data known at the time. The simple guess is the current five-day gap for funding, and the past average for everything else. R² below zero means the score lost. Testing five things also raises the odds that one looks good by chance. The New York Fed revises old term-premium estimates, so that row is not exactly what people saw then.</p></section>
+ <section><h2>What if rates move?</h2><div class="tiles"><div class="t"><span>10-year par yield</span><b>${fx(b.par10)}%</b></div><div class="t"><span>Price sensitivity (effective duration)</span><b>${fx(b.duration)}</b></div><div class="t"><span>10-year term premium</span><b>${fx(b.tp10)}%</b></div><div class="t"><span>Break-even rise in yields</span><b>${sg(b.breakeven,0)} bp</b></div></div>
+ <p>If all yields rise 1 percentage point today, a new 10-year Treasury loses about ${fx(drop,1)}%. Over a full year, the 10-year beats a 1-year Treasury only if yields ${b.breakeven>=0?`rise less than about ${fx(b.breakeven,0)} bp`:`fall more than about ${fx(-b.breakeven,0)} bp`}. ${Math.abs(b.breakeven)<15?'That is a thin cushion.':''}</p>
+ ${table(['Yield change','Exact price change','Duration only','Duration + convexity','One-year return'],b.scenarios.map(s=>[sg(s.bp)+' bp',sg(s.exact,2)+'%',sg(s.duration,2)+'%',sg(s.dur_conv,2)+'%',sg(s.year,2)+'%']))}
+ <p class="m">Calculated ${b.date} by pricing a par bond on the New York Fed zero-coupon curve. One-year return assumes all yields move together right after purchase and then stay there. A 1-year Treasury would return ${fx(b.bill)}%. Taxes and trading costs are left out. This is not investment advice.</p></section>
+ <section><h2>The next year: three things that could happen</h2><p>The New York Fed model says the short-term rate should average ${fx(b.exp1)}% over the next year. That is ${sg(b.exp_gap,0)} bp from today's SOFR. The checks below update every day, and more than one can be true.</p>
+ <div class="cases">${cs('tight','Money gets tighter','Banks and funds pay more to borrow overnight. Month-end and year-end jumps get bigger.')}${cs('easy','Money gets easier','Cash is easy to find. SOFR moves back inside the Fed\'s range and stays there.')}${cs('higher','Rates stay high or rise','Borrowers keep paying more, and long bonds could lose value.')}</div>
+ <p><b>What would prove this wrong?</b> If the leading case falls below 2 of 3 signs, it no longer has support. If SOFR jumps but falls back within a few days, it was probably a calendar effect such as month-end, not lasting stress.</p></section>
+ <section><h2>Grading my own forecasts</h2><p>Once a month this page saves a forecast of the average SOFR − fed funds gap over the next 20 trading days. It is graded later and is not changed.</p>${table(['Date','Score','Model, bp','Simple guess, bp','What happened, bp'],j.log.slice().reverse().map(r=>[r.date,fx(r.score,0),sg(r.model,1),sg(r.baseline,1),r.actual==null?'Waiting':sg(r.actual,1)]))}</section>
+ <section><h2>Data and limits</h2><p>Sources: <a href="https://www.newyorkfed.org/markets/reference-rates/sofr">New York Fed SOFR and fed funds</a>, <a href="https://www.newyorkfed.org/research/data_indicators/term-premia-tabs">New York Fed ACM yields and term premium</a>, and Yahoo Finance for the S&P 500.</p>
+ ${table(['Source','Newest data','Status'],Object.entries(j.status).map(([k,s])=>[k==='acm'?'ACM curve':k==='spx'?'S&P 500':k.toUpperCase(),s.as_of,s.ok?'✓ Current':'⚠ Old or failed']))}
+ <p class="m">The score is relative: "tight" means tight compared with the last two years, not a crisis. The four measures overlap, and their equal weights are a simple choice. Days with missing SOFR percentiles (two so far, in 2019 and 2021) are skipped. The program checks each download. If one fails, the page keeps the last good copy and says so.</p></section>`;
+ document.querySelectorAll('.btns button').forEach(x=>x.onclick=()=>{years=+x.dataset.y;draw()});draw()}
+fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(render).catch(e=>{console.error(e);$('#app').innerHTML='<h1>Funding Stress Monitor</h1><p>The data could not be loaded. Please try again later.</p>'});
+</script></body></html>
